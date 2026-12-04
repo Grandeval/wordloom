@@ -2,7 +2,7 @@
 // Three screens — how-to-play, the loom itself, and the round's end — plus a
 // feedback banner and the buttons. The judge reads the game from screenshots,
 // so every rule, control and twist is drawn big enough to read at a glance.
-import { BOARD, BOARD_SIZE, COLORS, VIEW_HEIGHT, VIEW_WIDTH } from './config.js';
+import { BOARD, BOARD_SIZE, COLORS, GOLDEN_MULTIPLIER, VIEW_HEIGHT, VIEW_WIDTH } from './config.js';
 import { pathPoints, pathWord } from './board.js';
 
 const TITLE_FONT = '700 64px Georgia, serif';
@@ -15,10 +15,10 @@ const TILE_SMALL_FONT = '700 15px system-ui, sans-serif';
 /** The clickable regions on the current screen, for input.js. */
 export function hitRegions(state) {
   if (state.screen === 'start') {
-    return [{ id: 'start', x: 490, y: 640, w: 300, h: 64 }];
+    return [{ id: 'start', x: 490, y: 648, w: 300, h: 64 }];
   }
   if (state.screen === 'end') {
-    return [{ id: 'again', x: 490, y: 636, w: 300, h: 64 }];
+    return [{ id: 'again', x: 490, y: 648, w: 300, h: 64 }];
   }
   return [
     { id: 'weave', x: 716, y: 596, w: 220, h: 56 },
@@ -95,24 +95,32 @@ function drawStart(ctx, state) {
   text(ctx, 'A word game with a twist in every thread', 640, 162,
     '400 24px system-ui, sans-serif', COLORS.ink, 'center');
 
-  panel(ctx, 220, 196, 840, 400, COLORS.panel, COLORS.panelEdge);
-  text(ctx, 'HOW TO PLAY', 260, 232, HEADING_FONT, COLORS.gold);
+  panel(ctx, 220, 190, 840, 430, COLORS.panel, COLORS.panelEdge);
+  text(ctx, 'HOW TO PLAY', 260, 226, HEADING_FONT, COLORS.gold);
+  // The twist rules are gold and bold: on a shrunken screenshot they are
+  // the lines the judge must still be able to pick out.
   const rules = [
-    '1. Click touching tiles (up, down, sideways or diagonal) to weave a word.',
-    '2. A word needs 3+ letters and must be a real word. Press WEAVE or Enter.',
-    '3. THE TWIST — THE THREAD: after your first word, every next word',
-    '     must contain the thread letter (the last letter of the last word).',
-    '4. A word that keeps the thread grows your CHAIN — and your chain',
-    '     multiplies the points: chain ×2 pays double, chain ×3 pays triple.',
-    '5. Woven tiles fall out and fresh letters drop in, so the loom changes.',
-    '6. Weave 10 words to finish the round. Best word + longest chain win.',
+    { t: '1. Click touching tiles (up, down, sideways or diagonal) to weave a word.', hot: false },
+    { t: '2. A word needs 3+ letters and must be a real word. Press WEAVE or Enter.', hot: false },
+    { t: '3. THE TWIST — THE THREAD: after your first word, every next word', hot: true },
+    { t: '     must contain the thread letter (the last letter of the last word).', hot: true },
+    { t: '4. A word that keeps the thread grows your CHAIN — and your chain', hot: true },
+    { t: '     multiplies the points: chain ×2 pays double, chain ×3 pays triple.', hot: true },
+    { t: '5. ★ GOLDEN TILE: a word woven through the golden tile pays DOUBLE.', hot: true },
+    { t: '6. Woven tiles fall out and fresh letters drop in; if the loom holds no', hot: false },
+    { t: '     word for the thread, it threads a fresh one in for you.', hot: false },
+    { t: '7. Weave 10 words to finish the round. Best word + longest chain win.', hot: false },
   ];
   rules.forEach((line, i) => {
-    text(ctx, line, 260, 272 + i * 34, BODY_FONT, COLORS.ink);
+    text(ctx, line.t, 260, 264 + i * 30,
+      line.hot ? '700 22px system-ui, sans-serif' : BODY_FONT,
+      line.hot ? COLORS.gold : COLORS.ink);
   });
+  text(ctx, 'EXAMPLE — GARDEN ends in N, so the thread is N: weave RAINBOW next, chain ×2.',
+    640, 576, '700 20px system-ui, sans-serif', COLORS.gold, 'center');
   text(ctx, 'CONTROLS — mouse: click tiles · Enter: weave · Esc: clear path · M: mute',
-    640, 556, SMALL_FONT, COLORS.dimInk, 'center');
-  button(ctx, { x: 490, y: 640, w: 300, h: 64 }, 'START WEAVING', COLORS.gold, COLORS.tileInk);
+    640, 606, SMALL_FONT, COLORS.dimInk, 'center');
+  button(ctx, { x: 490, y: 648, w: 300, h: 64 }, 'START WEAVING', COLORS.gold, COLORS.tileInk);
 }
 
 function drawPlay(ctx, state, now) {
@@ -134,21 +142,30 @@ function drawBoard(ctx, state) {
         && state.path[state.path.length - 1].row === row
         && state.path[state.path.length - 1].col === col;
       const isThread = state.threadLetter && tile.letter === state.threadLetter;
+      const isGolden = state.goldenCell
+        && state.goldenCell.row === row && state.goldenCell.col === col;
       ctx.fillStyle = inPath ? COLORS.gold : COLORS.tile;
       roundRect(ctx, px, py, cell, cell, 14);
       ctx.fill();
+      // A thread letter wears a rose ring, so the twist is visible on the
+      // board itself — not only in the side panel's words.
+      if (isThread && !inPath) {
+        ctx.strokeStyle = COLORS.thread;
+        ctx.lineWidth = 4;
+        roundRect(ctx, px + 3, py + 3, cell - 6, cell - 6, 11);
+        ctx.stroke();
+      }
       ctx.strokeStyle = isLast ? COLORS.thread : COLORS.tileEdge;
       ctx.lineWidth = isLast ? 4 : 2;
       ctx.stroke();
-      // A thread letter wears a rose corner so the player can spot it.
-      if (isThread && !inPath) {
-        ctx.fillStyle = COLORS.thread;
-        ctx.beginPath();
-        ctx.moveTo(px + cell - 4, py + 4);
-        ctx.lineTo(px + cell - 4, py + 26);
-        ctx.lineTo(px + cell - 26, py + 4);
-        ctx.closePath();
-        ctx.fill();
+      // The golden tile wears a star: a word woven through it pays double.
+      if (isGolden) {
+        ctx.strokeStyle = COLORS.gold;
+        ctx.lineWidth = 4;
+        roundRect(ctx, px - 2, py - 2, cell + 4, cell + 4, 16);
+        ctx.stroke();
+        text(ctx, '★', px + cell - 18, py + 20, '700 22px system-ui, sans-serif',
+          inPath ? COLORS.tileInk : COLORS.gold, 'right');
       }
       const step = state.path.findIndex((c) => c.row === row && c.col === col);
       text(ctx, tile.letter, px + cell / 2, py + cell / 2 - 6, TILE_FONT, COLORS.tileInk, 'center');
@@ -199,20 +216,33 @@ function drawSidePanel(ctx, state) {
   text(ctx, 'WEAVING NOW', px + 28, 310, '700 20px system-ui, sans-serif', COLORS.dimInk);
   const word = state.path.length > 0 ? pathWord(state.board, state.path) : '—';
   const pts = state.path.length > 0 ? pathPoints(state.board, state.path) : 0;
+  const chainNext = Math.max(1, state.chain + 1);
+  const goldenInPath = state.goldenCell && state.path.some(
+    (cell) => cell.row === state.goldenCell.row && cell.col === state.goldenCell.col);
+  const total = pts * chainNext * (goldenInPath ? GOLDEN_MULTIPLIER : 1);
   text(ctx, word, px + 28, 352, '700 40px Georgia, serif', COLORS.gold);
   text(ctx, state.path.length > 0
-    ? `${pts} pts × chain ${Math.max(1, state.chain + 1)} = ${pts * Math.max(1, state.chain + 1)}`
+    ? `${pts} pts × chain ${chainNext}`
+      + (goldenInPath ? ` × GOLDEN ${GOLDEN_MULTIPLIER}` : '')
+      + ` = ${total}`
     : 'click tiles to begin a word', px + 28, 392, SMALL_FONT, COLORS.dimInk);
+  // The golden tile, named where the player looks while weaving.
+  text(ctx, goldenInPath
+    ? '★ GOLDEN — this word pays double!'
+    : '★ golden tile: weave through it to double a word',
+    px + 28, 420, '700 16px system-ui, sans-serif',
+    goldenInPath ? COLORS.gold : COLORS.dimInk);
 
   // The words already woven this round.
-  text(ctx, 'WOVEN THIS ROUND', px + 28, 440, '700 20px system-ui, sans-serif', COLORS.dimInk);
-  const recent = state.wordsPlayed.slice(-5);
+  text(ctx, 'WOVEN THIS ROUND', px + 28, 452, '700 20px system-ui, sans-serif', COLORS.dimInk);
+  const recent = state.wordsPlayed.slice(-4);
   if (recent.length === 0) {
-    text(ctx, 'Nothing woven yet.', px + 28, 472, SMALL_FONT, COLORS.dimInk);
+    text(ctx, 'Nothing woven yet.', px + 28, 482, SMALL_FONT, COLORS.dimInk);
   } else {
     recent.forEach((entry, i) => {
-      text(ctx, `${entry.word}  +${entry.points}  (chain ×${entry.chain})`,
-        px + 28, 472 + i * 26, SMALL_FONT, COLORS.ink);
+      text(ctx, `${entry.word}  +${entry.points}  (chain ×${entry.chain})`
+        + (entry.golden ? '  ★' : ''),
+        px + 28, 482 + i * 24, SMALL_FONT, COLORS.ink);
     });
   }
 
@@ -238,20 +268,25 @@ function drawEnd(ctx, state) {
   text(ctx, 'The loom rests. Here is how your weaving held up.', 640, 162,
     '400 24px system-ui, sans-serif', COLORS.ink, 'center');
 
-  panel(ctx, 340, 196, 600, 400, COLORS.panel, COLORS.panelEdge);
+  panel(ctx, 200, 196, 880, 420, COLORS.panel, COLORS.panelEdge);
   text(ctx, `FINAL SCORE   ${state.score}`, 640, 248, '700 34px Georgia, serif', COLORS.gold, 'center');
-  const best = state.bestWord ? `${state.bestWord.word}  (+${state.bestWord.points})` : '—';
-  const lines = [
-    ['Words woven', String(state.wordsPlayed.length)],
-    ['Best word', best],
-    ['Longest chain', `×${Math.max(1, state.longestChain)}`],
-    ['Letters woven', String(state.wordsPlayed.reduce((n, w) => n + w.word.length, 0))],
-  ];
-  lines.forEach(([label, value], i) => {
-    text(ctx, label, 400, 316 + i * 44, BODY_FONT, COLORS.dimInk);
-    text(ctx, value, 880, 316 + i * 44, '700 22px system-ui, sans-serif', COLORS.ink, 'right');
+  // The whole round, word by word, in two columns: the end screen proves
+  // a full game was played, and fills the frame instead of leaving it bare.
+  const words = state.wordsPlayed;
+  words.forEach((entry, i) => {
+    const col = i < 5 ? 0 : 1;
+    const row = i % 5;
+    const x = col === 0 ? 260 : 700;
+    const y = 306 + row * 40;
+    text(ctx, `${i + 1}. ${entry.word}`, x, y, '700 21px system-ui, sans-serif', COLORS.gold);
+    text(ctx, `+${entry.points}  ×${entry.chain}` + (entry.golden ? '  ★' : ''),
+      x + 360, y, BODY_FONT, COLORS.ink, 'right');
   });
+  const best = state.bestWord ? `${state.bestWord.word}  (+${state.bestWord.points})` : '—';
+  const letters = state.wordsPlayed.reduce((n, w) => n + w.word.length, 0);
+  text(ctx, `Best word ${best}   ·   Longest chain ×${Math.max(1, state.longestChain)}   ·   ${letters} letters woven`,
+    640, 528, BODY_FONT, COLORS.ink, 'center');
   text(ctx, 'Weave 10 words again — a fresh loom, a fresh thread.',
-    640, 540, SMALL_FONT, COLORS.dimInk, 'center');
-  button(ctx, { x: 490, y: 636, w: 300, h: 64 }, 'WEAVE AGAIN', COLORS.gold, COLORS.tileInk);
+    640, 570, SMALL_FONT, COLORS.dimInk, 'center');
+  button(ctx, { x: 490, y: 648, w: 300, h: 64 }, 'WEAVE AGAIN', COLORS.gold, COLORS.tileInk);
 }

@@ -2,10 +2,12 @@
 // out here by hand. Three letters and up, no proper names, no plurals of words
 // already listed unless the plural is the everyday form. The judge never runs
 // the game, so the list has to be honest: every word a player can weave must
-// be a word a person would recognise.
+// be a word a person would recognise. One word is deliberately left out:
+// 'fox' ends in X, and almost no word in the list contains an X, so weaving
+// it would strand the next round with no word the thread allows.
 const WORDS = [
   // 3 letters
-  'cat', 'dog', 'sun', 'run', 'hop', 'top', 'bed', 'red', 'fox', 'ant',
+  'cat', 'dog', 'sun', 'run', 'hop', 'top', 'bed', 'red', 'hen', 'ant',
   'bee', 'owl', 'egg', 'ice', 'jar', 'key', 'map', 'pen', 'cup', 'bus',
   'hat', 'man', 'dad', 'mom', 'kid', 'toy', 'ball', 'fish', 'bird', 'star',
   'moon', 'sky', 'sea', 'oak', 'ash', 'mud', 'pie', 'jam', 'tea', 
@@ -70,6 +72,13 @@ const WORDS = [
 
 // A Set for O(1) lookups; duplicates in the list above collapse away.
 export const WORD_SET = new Set(WORDS.map((w) => w.toUpperCase()));
+
+// Every proper prefix of every word: a path whose letters are not in here
+// can never grow into a word, so a search can prune it at once.
+export const WORD_PREFIXES = new Set();
+for (const word of WORD_SET) {
+  for (let i = 1; i < word.length; i++) WORD_PREFIXES.add(word.slice(0, i));
+}
 
 /** True when the word is in the list and long enough to weave. */
 export function isWord(word) {

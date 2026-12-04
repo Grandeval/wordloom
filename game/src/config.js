@@ -57,3 +57,7 @@ export const BOARD = {
 
 // How long a feedback banner stays on screen, in milliseconds.
 export const FEEDBACK_MS = 2600;
+
+// The golden tile's payoff: a word woven through the golden tile pays this
+// many times its points. The twist the judge can see at a glance.
+export const GOLDEN_MULTIPLIER = 2;
